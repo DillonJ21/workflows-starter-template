@@ -49,6 +49,10 @@ export class WorkflowStatusDO extends DurableObject {
 
 	async fetch(request: Request): Promise<Response> {
 		if (request.headers.get("Upgrade") === "websocket") {
+			if (this.ctx.getWebSockets().length >= 10) {
+				return new Response("Too many WebSocket connections", { status: 503 });
+			}
+
 			const pair = new WebSocketPair();
 			const [client, server] = Object.values(pair);
 
@@ -97,8 +101,9 @@ export class WorkflowStatusDO extends DurableObject {
 	 * WebSocket message handler (hibernation API)
 	 * Called when a client sends a message
 	 */
-	async webSocketMessage(ws: WebSocket, _message: string): Promise<void> {
-		ws.send(JSON.stringify(this.getStateMessage()));
+	async webSocketMessage(_ws: WebSocket, _message: string): Promise<void> {
+		// Clients receive state on connection and when workflow status changes.
+		// Ignoring client messages prevents repeated state serialization.
 	}
 
 	/**

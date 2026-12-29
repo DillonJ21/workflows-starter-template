@@ -1,7 +1,16 @@
-import { env, introspectWorkflowInstance } from "cloudflare:test";
+import { env, introspectWorkflowInstance, SELF } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 
 describe("MyWorkflow", () => {
+	it("rejects malformed WebSocket workflow instance IDs", async () => {
+		const response = await SELF.fetch(
+			"http://example.com/ws?instanceId=invalid%2Finstance",
+			{ headers: { Upgrade: "websocket" } },
+		);
+
+		expect(response.status).toBe(400);
+	});
+
 	it("completes and returns expected step result", async () => {
 		const instanceId = `test-${Date.now()}`;
 
