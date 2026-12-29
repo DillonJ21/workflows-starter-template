@@ -13,6 +13,8 @@ export class WorkflowStatusDO extends DurableObject {
 	private stepStatuses: Map<string, string>;
 	private currentStep: string | null;
 	private workflowStatus: "running" | "completed" | "error";
+	private startTimestamps: number[];
+	private outstandingStarts: number;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -20,6 +22,8 @@ export class WorkflowStatusDO extends DurableObject {
 		this.stepStatuses = new Map();
 		this.currentStep = null;
 		this.workflowStatus = "running";
+		this.startTimestamps = [];
+		this.outstandingStarts = 0;
 
 		// Load state from durable storage to survive hibernation/eviction
 		ctx.blockConcurrencyWhile(async () => {
@@ -29,6 +33,12 @@ export class WorkflowStatusDO extends DurableObject {
 			const storedWorkflowStatus = await ctx.storage.get<
 				"running" | "completed" | "error"
 			>("workflowStatus");
+			const storedStartTimestamps =
+				await ctx.storage.get<number[]>("startTimestamps");
+			const storedOutstandingStarts =
+				await ctx.storage.get<number>("outstandingStarts");
+			this.startTimestamps = storedStartTimestamps ?? [];
+			this.outstandingStarts = storedOutstandingStarts ?? 0;
 
 			if (storedStatuses) {
 				this.stepStatuses = new Map(Object.entries(storedStatuses));
@@ -45,6 +55,39 @@ export class WorkflowStatusDO extends DurableObject {
 			this.currentStep = storedCurrent ?? null;
 			this.workflowStatus = storedWorkflowStatus ?? "running";
 		});
+	}
+
+	async tryStart(): Promise<
+		{ allowed: true } | { allowed: false; reason: string }
+	> {
+		const now = Date.now();
+		this.startTimestamps = this.startTimestamps.filter(
+			(timestamp) => timestamp > now - 60_000,
+		);
+
+		if (this.startTimestamps.length >= 10) {
+			return {
+				allowed: false,
+				reason: "Workflow start rate limit exceeded",
+			};
+		}
+		if (this.outstandingStarts >= 20) {
+			return {
+				allowed: false,
+				reason: "Maximum outstanding workflows reached",
+			};
+		}
+
+		this.startTimestamps.push(now);
+		this.outstandingStarts += 1;
+		await this.ctx.storage.put("startTimestamps", this.startTimestamps);
+		await this.ctx.storage.put("outstandingStarts", this.outstandingStarts);
+		return { allowed: true };
+	}
+
+	async release(): Promise<void> {
+		this.outstandingStarts = Math.max(0, this.outstandingStarts - 1);
+		await this.ctx.storage.put("outstandingStarts", this.outstandingStarts);
 	}
 
 	async fetch(request: Request): Promise<Response> {

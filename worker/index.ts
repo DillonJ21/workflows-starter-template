@@ -17,7 +17,23 @@ export default {
 
 		// API: Start a new workflow instance
 		if (url.pathname === "/api/workflow/start" && request.method === "POST") {
+			let admitted = false;
 			try {
+				const limiterId =
+					env.WORKFLOW_STATUS.idFromName("workflow-start-limiter");
+				const limiter = env.WORKFLOW_STATUS.get(limiterId);
+				const admission = await limiter.tryStart();
+				if (!admission.allowed) {
+					return Response.json(
+						{ error: admission.reason },
+						{
+							status: 429,
+							headers: { "Retry-After": "60" },
+						},
+					);
+				}
+				admitted = true;
+
 				const instance = await env.MY_WORKFLOW.create({
 					params: {
 						timestamp: Date.now(),
@@ -29,6 +45,11 @@ export default {
 					message: "Workflow started successfully",
 				});
 			} catch {
+				if (admitted) {
+					const limiterId =
+						env.WORKFLOW_STATUS.idFromName("workflow-start-limiter");
+					await env.WORKFLOW_STATUS.get(limiterId).release();
+				}
 				return Response.json(
 					{ error: "Failed to start workflow" },
 					{ status: 500 },

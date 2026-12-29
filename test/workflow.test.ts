@@ -2,6 +2,23 @@ import { env, introspectWorkflowInstance } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 
 describe("MyWorkflow", () => {
+	it("limits workflow starts and outstanding instances", async () => {
+		const limiterId =
+			env.WORKFLOW_STATUS.idFromName("workflow-start-limiter");
+		const limiter = env.WORKFLOW_STATUS.get(limiterId);
+
+		for (let i = 0; i < 10; i++) {
+			await expect(limiter.tryStart()).resolves.toEqual({ allowed: true });
+		}
+		await expect(limiter.tryStart()).resolves.toMatchObject({
+			allowed: false,
+		});
+
+		for (let i = 0; i < 10; i++) {
+			await limiter.release();
+		}
+	});
+
 	it("completes and returns expected step result", async () => {
 		const instanceId = `test-${Date.now()}`;
 
