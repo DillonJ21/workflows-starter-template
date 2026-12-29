@@ -103,10 +103,22 @@ export default {
 					status: 400,
 				});
 			}
+			if (
+				instanceId.length > 128 ||
+				!/^[-a-zA-Z0-9_]+$/.test(instanceId)
+			) {
+				return new Response("Invalid instanceId", { status: 400 });
+			}
 
 			const upgradeHeader = request.headers.get("Upgrade");
 			if (upgradeHeader !== "websocket") {
 				return new Response("Expected Upgrade: websocket", { status: 426 });
+			}
+
+			try {
+				await env.MY_WORKFLOW.get(instanceId).status();
+			} catch {
+				return new Response("Workflow instance not found", { status: 404 });
 			}
 
 			try {
