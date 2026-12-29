@@ -116,7 +116,7 @@ export default {
 			}
 
 			try {
-				await env.MY_WORKFLOW.get(instanceId).status();
+				await (await env.MY_WORKFLOW.get(instanceId)).status();
 			} catch {
 				return new Response("Workflow instance not found", { status: 404 });
 			}
