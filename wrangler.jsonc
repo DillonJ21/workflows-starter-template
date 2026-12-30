@@ -49,5 +49,12 @@
 			"new_sqlite_classes": ["WorkflowStatusDO"]
 		}
 	],
+	/**
+	 * Previews
+	 * Cloudflare needs this block to build a preview of a pull request.
+	 * It is empty on purpose, so a preview can't start runs on the live workflow.
+	 * https://developers.cloudflare.com/workers/previews/configuration/
+	 */
+	"previews": {},
 	"upload_source_maps": true
 }
