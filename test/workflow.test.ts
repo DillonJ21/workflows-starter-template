@@ -2,6 +2,23 @@ import { env, introspectWorkflowInstance, SELF } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 
 describe("MyWorkflow", () => {
+	it("limits workflow starts and outstanding instances", async () => {
+		const limiterId =
+			env.WORKFLOW_STATUS.idFromName("workflow-start-limiter");
+		const limiter = env.WORKFLOW_STATUS.get(limiterId);
+
+		for (let i = 0; i < 10; i++) {
+			await expect(limiter.tryStart()).resolves.toEqual({ allowed: true });
+		}
+		await expect(limiter.tryStart()).resolves.toMatchObject({
+			allowed: false,
+		});
+
+		for (let i = 0; i < 10; i++) {
+			await limiter.release();
+		}
+	});
+
 	it("rejects malformed WebSocket workflow instance IDs", async () => {
 		const response = await SELF.fetch(
 			"http://example.com/ws?instanceId=invalid%2Finstance",
